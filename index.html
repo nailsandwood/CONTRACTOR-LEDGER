@@ -543,7 +543,7 @@ body.dark-mode .pd-foot td{background:#232b2e;}
   </div>
   <div class="login-pane">
   <div class="login-card">
-    <h2 class="login-greet">Good Morning, Shah Amanat Traders</h2>
+    <h2 class="login-greet js-greet">Good Morning, Shah Amanat Traders</h2>
     
     <p class="login-sub">Sign in with Google Drive</p>
     
@@ -2946,7 +2946,7 @@ function renderDashboard(){
   const act = D.recent.map(r=>`<div class="drow"><div style="flex:1;"><b>Memo ${escapeHtml(String(r.memo||'—'))} · ৳ ${fmtMoney(r.amount)}</b><div class="dk-s">${escapeHtml(r.name)}${r.by?' · '+escapeHtml(r.by):''}</div></div><span class="dk-s">${escapeHtml(fmtDate(r.date))}</span></div>`).join('')
     + D.txns.map(t=>{ const c=DB.contacts.find(x=>x.id===t.contactId); return `<div class="drow"><div style="flex:1;"><b>${escapeHtml(savTypeLabel ? savTypeLabel(t.type) : t.type)} · ৳ ${fmtMoney(t.amount)}</b><div class="dk-s">Welfare · ${escapeHtml(c?c.name:t.contactId)}${t.method?' · '+escapeHtml(t.method):''}</div></div><span class="dk-s">${escapeHtml(fmtDate(t.date))}</span></div>`; }).join('');
   box.innerHTML = `
-  <div class="section-head"><div><h2>Good Morning, Shah Amanat Traders</h2><div class="sub">${escapeHtml(today)} · Session ${escapeHtml(label)}</div></div>
+  <div class="section-head"><div><h2 class="js-greet">${greetText()}, Shah Amanat Traders</h2><div class="sub">${escapeHtml(today)} · Session ${escapeHtml(label)}</div></div>
     <div class="dqa no-print" style="margin:0;"><button class="btn btn-accent" onclick="openNewContactModal()">+ New Contractor</button><button class="btn btn-ghost" onclick="showTab('savings')">♥ Welfare transaction</button><button class="btn btn-ghost" onclick="exportBackup()">⬇ Backup now</button></div></div>
   <div class="dg c3">
     <div class="hero"><div style="display:flex;align-items:center;gap:10px;"><span class="dk-l" style="color:rgba(255,255,255,.85);">Total amount · all contractors</span>${D.delta===null?'':`<span class="chip" style="margin-left:auto;">${D.delta>=0?'▲':'▼'} ${Math.abs(D.delta)}% vs last month</span>`}</div>
@@ -6436,6 +6436,7 @@ function deleteSavTxn(uid){
 }
 
 function clearSavingsFilters(){
+  uiSavPreset = '';
   document.getElementById('savSearch').value = '';
   document.getElementById('savTypeFilter').value = 'all';
   document.getElementById('savMethodFilter').value = 'all';
@@ -6590,7 +6591,7 @@ function trkFillFilters(){
   });
 }
 function trkBuildFilterRow(keys, yearly){
-  const qv = (document.getElementById('trkSearch')||{}).value || '', fv = (document.getElementById('trkFilter')||{}).value || 'all';
+  const qv = (document.getElementById('trkSearch')||{}).value || '', fv = (document.getElementById('trkFilter')||{}).value || (uiSaved && uiSaved.v && uiSaved.v.trkFilter) || 'all';
   const opt = yearly ? [['','All'],['paid','✓ paid'],['late','✓ late'],['due','✗ due'],['none','–']] : [['','All'],['ok','✓'],['late','✓ late'],['part','½'],['due','✗ due'],['adv','adv'],['none','–']];
   const sel = k=>`<td><select class="select-sm" data-k="${k}" title="Filter this ${yearly?'year':'month'}" onchange="renderTracker()">${opt.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select></td>`;
   document.getElementById('trkFiltRow').innerHTML = '<td><input class="input-sm" id="trkSearch" placeholder="Name or ID…" oninput="renderTracker()"></td>' + keys.map(sel).join('') + '<td><select class="select-sm" id="trkFilter" onchange="renderTracker()"><option value="all">All</option><option value="paid">Paid up</option><option value="due">With due</option><option value="adv">Advance</option></select></td>';
@@ -6898,6 +6899,7 @@ function renderSavingsBalances(){
 }
 
 function setSavPeriodPreset(kind){
+  uiSavPreset = kind;
   const from = document.getElementById('savFromFilter');
   const to = document.getElementById('savToFilter');
   const month = document.getElementById('savMonthFilter');
@@ -7918,9 +7920,74 @@ function printAudit(){
 /* =========================================================
    INIT
    ========================================================= */
+/* ---------- Time-based greeting ---------- */
+function greetText(){ const h = new Date().getHours(); return h>=5&&h<12 ? 'Good Morning' : h>=12&&h<17 ? 'Good Afternoon' : 'Good Evening'; }
+function paintGreeting(){ document.querySelectorAll('.js-greet').forEach(e=> e.textContent = greetText()+', Shah Amanat Traders'); }
+paintGreeting(); setInterval(paintGreeting, 60000);
+
+/* ---------- Remember filter settings on this computer ---------- */
+var UI_KEY = 'nw_ui_filters', uiSaved = null, uiReady = false, uiSavPreset = '', uiRepManual = false, uiTimer = null;
+var UI_IDS = ('summaryMarkFilter summaryWelfarePeriod summarySortField summarySortDir reportMarkFilter reportWelfarePeriod reportSortField reportSortDir reportPeriodPreset reportPeriodFrom reportPeriodTo '
+ + 'savTypeFilter savMethodFilter savFromFilter savToFilter savMonthFilter savBalSection savBalAddress savBalStatus savBalSort trkMonths trkSection trkAddress trkSort trkFilter '
+ + 'anCount anSection anInCharge anDead anSort aiCount binSort annSectionFilter annStatusFilter annMinAmount annMaxAmount annWelfareFilter annSentFilter annAddressFilter annRankFilter').split(' ');
+function uiSave(){
+  if(!uiReady || demoMode) return;
+  const v = Object.assign({}, uiSaved && uiSaved.v);
+  UI_IDS.forEach(id=>{ const e = document.getElementById(id); if(e && !(e.tagName==='SELECT' && !e.options.length)) v[id] = e.value; });
+  const ms = {};
+  ['summary','reports'].forEach(sc=>{ ms[sc] = {}; MSEL_FIELDS.forEach(f=> ms[sc][f.field] = [...msFilterState[sc][f.field]]); });
+  const au = {range:auState.range, from:auState.from, to:auState.to, cat:auState.cat, act:auState.act, by:auState.by};
+  uiSaved = {v, ms, au, sumSort:summarySortState, repSort:reportSortState, anMode, anStatus, anAct, aiMode, pdGroup, pdShow, pdSort, binFilter, savPreset:uiSavPreset, repManual:uiRepManual};
+  try{ localStorage.setItem(UI_KEY, JSON.stringify(uiSaved)); }catch(e){}
+}
+function uiRestore(){
+  uiReady = false;
+  try{ uiSaved = JSON.parse(localStorage.getItem(UI_KEY) || 'null'); }catch(e){ uiSaved = null; }
+  const P = uiSaved;
+  if(P && !demoMode){ try{
+    anMode = P.anMode || anMode; anStatus = P.anStatus || 'all'; anAct = P.anAct || 'all'; aiMode = P.aiMode || aiMode;
+    pdGroup = P.pdGroup || 'all'; pdShow = P.pdShow || 'all'; pdSort = P.pdSort || 'new'; binFilter = P.binFilter || 'all';
+    summarySortState = P.sumSort || summarySortState; reportSortState = P.repSort || reportSortState;
+    Object.assign(auState, P.au || {});
+    uiSavPreset = P.savPreset || ''; uiRepManual = !!P.repManual;
+    fillAnCount(); aiFillCount();
+    document.querySelectorAll('#anModeSeg button').forEach(b=> b.classList.toggle('on', b.dataset.m===anMode));
+    Object.entries(P.v || {}).forEach(([id,val])=>{
+      const e = document.getElementById(id); if(!e) return;
+      if(e.tagName==='SELECT' && val!=='' && ![...e.options].some(o=>o.value===val)) e.add(new Option(val, val));
+      e.value = val;
+    });
+    welfarePeriod = (P.v && P.v.summaryWelfarePeriod) || 'all';
+    [['summary','summaryFilterRow'],['reports','reportFilterRow']].forEach(([sc,box])=>{
+      ensureMselMounted(sc, box);
+      MSEL_FIELDS.forEach(f=>{ msFilterState[sc][f.field] = new Set((P.ms && P.ms[sc] && P.ms[sc][f.field]) || []); msUpdateButtonLabel(sc, f.field); });
+    });
+    /* "This month / this year" follows today's date, not the old saved dates */
+    const rp = (P.v||{}).reportPeriodPreset, today = localISODate();
+    if(!uiRepManual && (rp==='month' || rp==='year')){
+      document.getElementById('reportPeriodFrom').value = rp==='month' ? today.slice(0,7)+'-01' : today.slice(0,4)+'-01-01';
+      document.getElementById('reportPeriodTo').value = today;
+    }
+    if(uiSavPreset) setSavPeriodPreset(uiSavPreset);
+  }catch(e){ console.warn('filter restore failed', e); } }
+  uiReady = true;
+}
+function uiQueueSave(){ clearTimeout(uiTimer); uiTimer = setTimeout(uiSave, 150); }
+document.addEventListener('change', e=>{
+  const id = e.target.id;
+  if(['savFromFilter','savToFilter','savMonthFilter'].includes(id)) uiSavPreset = '';
+  if(id==='reportPeriodFrom' || id==='reportPeriodTo') uiRepManual = true;
+  if(id==='reportPeriodPreset') uiRepManual = false;
+  uiQueueSave();
+}, true);
+document.addEventListener('input', uiQueueSave, true);
+document.addEventListener('click', uiQueueSave, true);
+window.addEventListener('pagehide', uiSave);
+
 function initApp(){
   auditRebase();
   applySidebarState();
+  uiRestore();
   showTab('dashboard');
   renderSettings();
   applyDarkModeFromStorage();
